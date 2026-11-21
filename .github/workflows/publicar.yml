@@ -1,0 +1,60 @@
+# Arma el sitio con blog.py y sube a repos públicos solo lo que tiene que ser público:
+# - _site/ (el sitio armado) a velazquez-global-strategy-web, desde donde publican
+#   Cloudflare y GitHub Pages.
+# - _portfolio/ (el código y las publicaciones ya publicadas) a vgs-publishing-pipeline,
+#   el repo de portfolio.
+# Este repo (con AGENTS.md, TASKS.md, PLAN.md, linkedin/ y los borradores) sigue privado.
+name: Publicar sitio
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "15 9 * * *" # todos los días 06:15 (Argentina): publica las programadas con fecha de hoy
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+env:
+  # Mientras no exista cada secreto, se arma todo pero no se sube a ese repo.
+  HAY_LLAVE_WEB: ${{ secrets.DEPLOY_KEY_WEB != '' }}
+  HAY_LLAVE_PORTFOLIO: ${{ secrets.DEPLOY_KEY_PORTFOLIO != '' }}
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python blog.py construir
+        env:
+          SITIO_URL: ${{ vars.SITIO_URL }}
+          SITIO_CORREO: ${{ vars.SITIO_CORREO }}
+      - run: python blog.py portfolio
+      - name: Subir el sitio
+        if: env.HAY_LLAVE_WEB == 'true'
+        env:
+          LLAVE: ${{ secrets.DEPLOY_KEY_WEB }}
+        run: >-
+          bash .github/subir.sh _site
+          git@github.com:the-heimdallr/velazquez-global-strategy-web.git
+          "Publicación $(date -u +%F)"
+          "github-actions[bot]" "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Subir el código al portfolio
+        if: env.HAY_LLAVE_PORTFOLIO == 'true'
+        env:
+          LLAVE: ${{ secrets.DEPLOY_KEY_PORTFOLIO }}
+        # Firmado con la dirección privada de GitHub de Javier: suma a su perfil sin mostrar su correo.
+        run: >-
+          bash .github/subir.sh _portfolio
+          git@github.com:the-heimdallr/vgs-publishing-pipeline.git
+          "Update site generator and posts ($(date -u +%F))"
+          "Javier Velazquez" "322286799+the-heimdallr@users.noreply.github.com"
