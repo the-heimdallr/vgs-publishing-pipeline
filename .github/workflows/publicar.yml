@@ -38,7 +38,10 @@ jobs:
         env:
           SITIO_URL: ${{ vars.SITIO_URL }}
           SITIO_CORREO: ${{ vars.SITIO_CORREO }}
+      # En el repo de portfolio este workflow solo arma el sitio (sirve de prueba de que
+      # el código funciona); armar el portfolio y subir es solo desde el repo privado.
       - run: python blog.py portfolio
+        if: github.repository == 'the-heimdallr/velazquez-global-strategy'
       - name: Subir el sitio
         if: env.HAY_LLAVE_WEB == 'true'
         env:
