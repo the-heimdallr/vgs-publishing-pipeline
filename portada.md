@@ -15,6 +15,7 @@ Contenido de la portada. Se actualiza 2 veces por mes (el 1 y el 15).
 ## Executive Summary
 tema: Infraestructura crítica · Ciberespacio
 titular: La resiliencia de los servicios esenciales depende tanto de sus sistemas físicos como de su superficie digital.
+analisis: 2026-11-24-tres-preguntas-antes-del-proximo-incidente
 
 Energía, transporte, comunicaciones y servicios financieros están cada vez más interconectados. Esa integración mejora la eficiencia, pero también amplía las dependencias entre operadores, proveedores tecnológicos y redes digitales. Una interrupción cibernética puede propagarse más allá de la organización afectada y convertirse en un riesgo operativo, económico y de continuidad.
 
