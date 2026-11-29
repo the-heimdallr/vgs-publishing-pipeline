@@ -42,6 +42,7 @@ import markdown
 RAIZ = Path(__file__).resolve().parent
 PUBLICACIONES = RAIZ / "publicaciones"
 IMAGENES = RAIZ / "imagenes"
+MARCA = RAIZ / "marca"  # logo e iconos (las fuentes no se publican)
 SALIDA = RAIZ / "_site"
 # Dirección principal del sitio (RSS, mapa del sitio, vista previa al compartir).
 # En GitHub se cambia con la variable de repositorio SITIO_URL, sin tocar el código.
@@ -243,7 +244,9 @@ def meta_compartir(titulo: str, descripcion: str, url: str, tipo: str = "website
     """Enlace canónico y etiquetas para la vista previa en LinkedIn, WhatsApp, X, etc."""
     e = html.escape
     imagen = f"{SITIO_URL}/{IMAGEN_COMPARTIR}"
-    return f"""    <link rel="canonical" href="{url}" />
+    return f"""    <link rel="icon" type="image/svg+xml" href="{SITIO_URL}/marca/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="{SITIO_URL}/marca/favicon-64.png" />
+    <link rel="canonical" href="{url}" />
     <link rel="alternate" type="application/rss+xml" title="{NOMBRE}" href="{SITIO_URL}/feed.xml" />
     <meta property="og:type" content="{tipo}" />
     <meta property="og:site_name" content="{NOMBRE}" />
@@ -518,6 +521,8 @@ def construir(_args) -> None:
         (SALIDA / "blog" / p.slug / "index.html").write_text(html_publicacion(p, pubs), encoding="utf-8")
     if IMAGENES.exists():
         shutil.copytree(IMAGENES, SALIDA / "imagenes")
+    if MARCA.exists():
+        shutil.copytree(MARCA, SALIDA / "marca", ignore=shutil.ignore_patterns("fuentes"))
     (SALIDA / "feed.xml").write_text(xml_feed(pubs), encoding="utf-8")
     (SALIDA / "sitemap.xml").write_text(xml_sitemap(pubs, edicion), encoding="utf-8")
     (SALIDA / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITIO_URL}/sitemap.xml\n",
