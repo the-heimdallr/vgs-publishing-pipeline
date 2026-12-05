@@ -363,6 +363,27 @@ JS_TABLERO = r"""<script>
     }).catch(function () {});
   }
 
+  /* ---------- otras monedas (Frankfurter, cierre diario) ---------- */
+  function cargarMonedas() {
+    var cods = ["BRL", "MXN", "EUR", "GBP", "JPY", "CNY"];
+    var d = new Date(Date.now() - 12 * 86400000).toISOString().slice(0, 10);
+    fetch("https://api.frankfurter.dev/v1/" + d + "..?base=USD&symbols=" + cods.join(",")).then(function (r) { return r.json(); }).then(function (j) {
+      var fechas = Object.keys(j.rates).sort();
+      if (fechas.length < 2) return;
+      var a = j.rates[fechas[fechas.length - 1]], b = j.rates[fechas[fechas.length - 2]];
+      cods.forEach(function (c) {
+        var t = document.querySelector('[data-moneda="' + c + '"]');
+        if (!t || typeof a[c] !== "number") return;
+        t.querySelector("[data-m-valor]").textContent = num(a[c], a[c] >= 100 ? 1 : 3);
+        var v = (a[c] / b[c] - 1) * 100, e = t.querySelector("[data-m-var]");
+        e.textContent = (v > 0 ? "+" : "") + num(v, 2) + " % en el día";
+        e.style.color = color(-v);   /* más unidades por dólar = moneda más débil */
+      });
+      var est = el("estado-monedas");
+      if (est) est.textContent += " Último cierre: " + fechas[fechas.length - 1] + ". Verde: la moneda se fortaleció frente al dólar.";
+    }).catch(function () {});
+  }
+
   /* ---------- mercado argentino (cada 60 s) ---------- */
   var GRUPOS = {
     acciones: { url: "https://data912.com/live/arg_stocks", simbolos: ["GGAL", "YPFD", "PAMP", "BMA", "LOMA", "TECO2"] },
@@ -511,13 +532,37 @@ JS_TABLERO = r"""<script>
   });
   window.addEventListener("pagehide", cerrar);
 
-  cargarDolar(); cargarMercados(); cargarRiesgo(); iniciar();
+  cargarDolar(); cargarMercados(); cargarRiesgo(); cargarMonedas(); iniciar();
   setInterval(cargarDolar, 60000);
   setInterval(cargarRiesgo, 300000);
   setInterval(cargarMercados, 60000);
+  setInterval(cargarMonedas, 3600000);
   setInterval(stats24, 30000);
 })();
 </script>"""
+
+
+BANDERA_AR = ('<svg class="mr-1.5 inline-block align-[-2px]" width="18" height="12" viewBox="0 0 18 12" role="img" '
+              'aria-label="Argentina" xmlns="http://www.w3.org/2000/svg"><title>Argentina</title>'
+              '<rect width="18" height="12" fill="#74acdf"/><rect y="4" width="18" height="4" fill="#fff"/>'
+              '<circle cx="9" cy="6" r="1.3" fill="#f6b40e"/></svg>')
+
+
+def ficha(codigo: str, nombre: str) -> str:
+    """Etiqueta de país para series que no son argentinas."""
+    return (f'<span class="mr-1.5 inline-block border border-line px-1 align-[1px] text-[9px] leading-4 '
+            f'tracking-wider text-slate-300" title="{nombre}">{codigo}</span>')
+
+
+MONEDAS = [("BRL", "Brasil", "BR"), ("MXN", "México", "MX"), ("EUR", "Zona euro", "UE"),
+           ("GBP", "Reino Unido", "GB"), ("JPY", "Japón", "JP"), ("CNY", "China", "CN")]
+
+
+def ficha_moneda(codigo: str, pais: str, iso: str) -> str:
+    return (f'<div class="border border-line bg-ink p-3" data-moneda="{codigo}">'
+            f'<p class="font-mono text-[10px] uppercase tracking-wider text-muted">{ficha(iso, pais)}{pais} · {codigo}</p>'
+            f'<p class="mt-1 font-mono text-lg text-white" data-m-valor>—</p>'
+            f'<p class="mt-1 font-mono text-[11px] text-muted" data-m-var>&nbsp;</p></div>')
 
 
 def html_paginas(datos: dict) -> tuple[str, str]:
@@ -575,18 +620,19 @@ def html_paginas(datos: dict) -> tuple[str, str]:
 
     def tarjeta(casa: str, nombre: str) -> str:
         return (f'<div class="border border-line bg-panel p-3 sm:p-4" data-casa="{casa}">'
-                f'<p class="font-mono text-[10px] uppercase tracking-wider text-muted">{nombre}</p>'
+                f'<p class="font-mono text-[10px] uppercase tracking-wider text-muted">{BANDERA_AR}{nombre}</p>'
                 f'<p class="mt-1 font-mono text-xl text-white sm:text-2xl"><span data-venta>—</span></p>'
                 f'<p class="mt-1 font-mono text-[11px] text-muted" data-brecha>&nbsp;</p></div>')
 
     tarjeta_riesgo = (f'<div class="border border-line bg-panel p-3 sm:p-4" data-riesgo>'
-                      f'<p class="font-mono text-[10px] uppercase tracking-wider text-muted">Riesgo país</p>'
+                      f'<p class="font-mono text-[10px] uppercase tracking-wider text-muted">{BANDERA_AR}Riesgo país</p>'
                       f'<p class="mt-1 font-mono text-xl text-white sm:text-2xl"><span data-valor>{num(ult_riesgo[1])}</span> <span class="text-xs text-muted">pb</span></p>'
                       f'<p class="mt-1 font-mono text-[11px] text-muted" data-fecha>al {etiqueta_fecha(ult_riesgo[0])}</p></div>')
 
-    def bloque(num_: str, titulo: str, texto: str, grafico: str, extra: str = "") -> str:
+    def bloque(num_: str, titulo: str, texto: str, grafico: str, extra: str = "", pais: str = None) -> str:
+        pais = BANDERA_AR if pais is None else pais
         return (f'<section class="border border-line bg-panel p-4 sm:p-5">'
-                f'<p class="font-mono text-[10px] uppercase tracking-[0.16em] text-signal">{num_}</p>'
+                f'<p class="font-mono text-[10px] uppercase tracking-[0.16em] text-signal">{pais}{num_}</p>'
                 f'<h2 class="mt-2 text-lg font-medium text-white">{titulo}</h2>'
                 f'<p class="mt-2 text-sm leading-6 text-muted">{texto}</p>'
                 f'<div class="mt-4">{grafico}</div>{extra}</section>')
@@ -684,7 +730,7 @@ def html_paginas(datos: dict) -> tuple[str, str]:
         </section>
 
         <section class="border border-line bg-panel p-4 sm:p-5" id="mercados" aria-label="Mercado argentino">
-          <p class="font-mono text-[10px] uppercase tracking-wider text-signal">Mercado argentino</p>
+          <p class="font-mono text-[10px] uppercase tracking-wider text-signal">{BANDERA_AR}Mercado argentino</p>
           <p class="mt-1 text-[11px] leading-4 text-muted" id="estado-mercado">&nbsp;</p>
           <p class="mt-3 font-mono text-[10px] uppercase tracking-wider text-muted">Acciones</p>
           <ul class="mt-1 text-[13px]" data-lista="acciones"></ul>
@@ -692,6 +738,13 @@ def html_paginas(datos: dict) -> tuple[str, str]:
           <ul class="mt-1 text-[13px]" data-lista="cedears"></ul>
         </section>
       </div>
+      <section class="mt-3 border border-line bg-panel p-4 sm:p-5" aria-label="Otros países">
+        <p class="font-mono text-[10px] uppercase tracking-wider text-signal">Otros países · monedas frente al dólar</p>
+        <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" id="otras-monedas">
+          {''.join(ficha_moneda(c, n, m) for c, n, m in MONEDAS)}
+        </div>
+        <p class="mt-3 text-[11px] leading-5 text-muted" id="estado-monedas">Unidades de cada moneda por 1 dólar, cierre diario de referencia. Fuente: Frankfurter (datos del Banco Central Europeo).</p>
+      </section>
       <p class="mt-2 text-[11px] leading-5 text-muted">Acciones y CEDEARs: data912.com (API comunitaria no oficial). Dólar: DolarAPI. Pueden tener demoras o interrupciones.</p>
       <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border border-line bg-panel p-4">
         <p class="max-w-2xl text-xs leading-5 text-muted">Información con fines informativos y de análisis; no constituye recomendación de inversión ni asesoramiento. Los precios pueden tener demoras. Las series históricas y los rangos esperables están en la otra página, con sus límites explicados.</p>
@@ -730,7 +783,8 @@ def html_paginas(datos: dict) -> tuple[str, str]:
       {bloque("06 · Ciberdefensa", "Vulnerabilidades explotadas activamente",
               f"Altas semanales en el catálogo KEV de la agencia de ciberseguridad de EE. UU. (CISA), últimas {SEMANAS_KEV} semanas. Cada una es una falla que ya se usa en ataques reales y que conviene parchear primero.",
               g3,
-              f'<div class="mt-4 text-sm text-muted"><p class="font-mono text-[10px] uppercase tracking-wider">Fabricantes con más altas en 90 días</p><ul class="mt-2">{top_html}</ul></div>')}
+              f'<div class="mt-4 text-sm text-muted"><p class="font-mono text-[10px] uppercase tracking-wider">Fabricantes con más altas en 90 días</p><ul class="mt-2">{top_html}</ul></div>',
+              ficha("EE. UU.", "Estados Unidos (CISA)"))}
       </div>
 
 {PROYECCIONES}
