@@ -336,11 +336,15 @@ JS_TABLERO = r"""<script>
   function color(v) { return v > 0 ? VERDE : (v < 0 ? ROJO : GRIS); }
   function el(id) { return document.getElementById(id); }
 
+  var dolaresAR = {}, tasasExt = { USD: 1 };
+
   /* ---------- dólar (cada 60 s) ---------- */
   function cargarDolar() {
     fetch("https://dolarapi.com/v1/dolares").then(function (r) { return r.json(); }).then(function (filas) {
       var por = {};
       filas.forEach(function (f) { por[f.casa] = f; });
+      dolaresAR = por;
+      calcular();
       var base = por.oficial && por.oficial.venta;
       document.querySelectorAll("[data-casa]").forEach(function (c) {
         var f = por[c.getAttribute("data-casa")];
@@ -371,6 +375,8 @@ JS_TABLERO = r"""<script>
       var fechas = Object.keys(j.rates).sort();
       if (fechas.length < 2) return;
       var a = j.rates[fechas[fechas.length - 1]], b = j.rates[fechas[fechas.length - 2]];
+      cods.forEach(function (c) { if (typeof a[c] === "number") tasasExt[c] = a[c]; });
+      calcular();
       cods.forEach(function (c) {
         var t = document.querySelector('[data-moneda="' + c + '"]');
         if (!t || typeof a[c] !== "number") return;
@@ -382,6 +388,44 @@ JS_TABLERO = r"""<script>
       var est = el("estado-monedas");
       if (est) est.textContent += " Último cierre: " + fechas[fechas.length - 1] + ". Verde: la moneda se fortaleció frente al dólar.";
     }).catch(function () {});
+  }
+
+  /* ---------- calculadora de monedas ---------- */
+  function tasaDe(c) {                       /* unidades de la moneda por 1 dólar */
+    if (c === "ARS") {
+      var f = dolaresAR[el("calc-tipo").value];
+      return f && f.venta ? f.venta : null;
+    }
+    return tasasExt[c] || null;
+  }
+  function leer(t) {
+    t = String(t).replace(/\s/g, "");
+    if (t.indexOf(",") >= 0) t = t.replace(/\./g, "").replace(",", ".");
+    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+    var n = parseFloat(t);
+    return isFinite(n) && n >= 0 ? n : null;
+  }
+  function calcular() {
+    if (!el("calc-monto")) return;
+    var de = el("calc-de").value, a = el("calc-a").value;
+    el("calc-tipo-caja").style.display = (de === "ARS" || a === "ARS") ? "" : "none";
+    var m = leer(el("calc-monto").value), td = tasaDe(de), ta = tasaDe(a), r = el("calc-resultado"), n = el("calc-nota");
+    if (m === null || !td || !ta) { r.textContent = "—"; n.textContent = m === null ? "Ingresá un monto." : "Esperando cotizaciones…"; return; }
+    var x = m / td * ta;
+    r.textContent = num(x, x >= 100 ? 2 : 4) + " " + a;
+    var u = ta / td;
+    n.textContent = (u < 0.01 ? "1 " + a + " = " + num(1 / u, 2) + " " + de : "1 " + de + " = " + num(u, u >= 100 ? 2 : 4) + " " + a) + (de === "ARS" || a === "ARS" ? " · dólar " + el("calc-tipo").selectedOptions[0].text.toLowerCase() + ", precio de venta" : "");
+  }
+  function iniciarCalculadora() {
+    if (!el("calc-monto")) return;
+    ["calc-monto", "calc-de", "calc-a", "calc-tipo"].forEach(function (id) {
+      el(id).addEventListener("input", calcular);
+      el(id).addEventListener("change", calcular);
+    });
+    el("calc-cambiar").addEventListener("click", function () {
+      var d = el("calc-de").value; el("calc-de").value = el("calc-a").value; el("calc-a").value = d; calcular();
+    });
+    calcular();
   }
 
   /* ---------- mercado argentino (cada 60 s) ---------- */
@@ -532,7 +576,7 @@ JS_TABLERO = r"""<script>
   });
   window.addEventListener("pagehide", cerrar);
 
-  cargarDolar(); cargarMercados(); cargarRiesgo(); cargarMonedas(); iniciar();
+  cargarDolar(); cargarMercados(); cargarRiesgo(); cargarMonedas(); iniciarCalculadora(); iniciar();
   setInterval(cargarDolar, 60000);
   setInterval(cargarRiesgo, 300000);
   setInterval(cargarMercados, 60000);
@@ -556,6 +600,11 @@ def ficha(codigo: str, nombre: str) -> str:
 
 MONEDAS = [("BRL", "Brasil", "BR"), ("MXN", "México", "MX"), ("EUR", "Zona euro", "UE"),
            ("GBP", "Reino Unido", "GB"), ("JPY", "Japón", "JP"), ("CNY", "China", "CN")]
+
+
+OPCIONES_CALC = "".join(f'<option value="{c}">{c} · {n}</option>' for c, n in
+                        [("ARS", "Argentina"), ("USD", "EE. UU."), ("BRL", "Brasil"), ("MXN", "México"),
+                         ("EUR", "Zona euro"), ("GBP", "Reino Unido"), ("JPY", "Japón"), ("CNY", "China")])
 
 
 def ficha_moneda(codigo: str, pais: str, iso: str) -> str:
@@ -738,6 +787,26 @@ def html_paginas(datos: dict) -> tuple[str, str]:
           <ul class="mt-1 text-[13px]" data-lista="cedears"></ul>
         </section>
       </div>
+      <section class="mt-3 border border-line bg-panel p-4 sm:p-5" aria-label="Calculadora de monedas" id="calculadora">
+        <p class="font-mono text-[10px] uppercase tracking-wider text-signal">Calculadora de monedas</p>
+        <div class="mt-3 grid gap-3 sm:grid-cols-[1.2fr_1fr_auto_1fr] sm:items-end">
+          <label class="block"><span class="font-mono text-[10px] uppercase tracking-wider text-muted">Monto</span>
+            <input id="calc-monto" type="text" inputmode="decimal" value="100000" class="mt-1 w-full border border-line bg-ink px-3 py-2 font-mono text-base text-white" autocomplete="off"></label>
+          <label class="block"><span class="font-mono text-[10px] uppercase tracking-wider text-muted">De</span>
+            <select id="calc-de" class="mt-1 w-full border border-line bg-ink px-3 py-2 font-mono text-sm text-white">{OPCIONES_CALC.replace('value="ARS"', 'value="ARS" selected')}</select></label>
+          <button type="button" id="calc-cambiar" class="border border-line px-3 py-2 font-mono text-sm text-slate-300 transition hover:border-signal/50 hover:text-signal" aria-label="Invertir monedas">⇄</button>
+          <label class="block"><span class="font-mono text-[10px] uppercase tracking-wider text-muted">A</span>
+            <select id="calc-a" class="mt-1 w-full border border-line bg-ink px-3 py-2 font-mono text-sm text-white">{OPCIONES_CALC.replace('value="USD"', 'value="USD" selected')}</select></label>
+        </div>
+        <div class="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div><p class="font-mono text-2xl text-white sm:text-3xl" id="calc-resultado" aria-live="polite">—</p>
+            <p class="mt-1 font-mono text-[11px] text-muted" id="calc-nota">&nbsp;</p></div>
+          <label class="block" id="calc-tipo-caja"><span class="font-mono text-[10px] uppercase tracking-wider text-muted">Dólar argentino</span>
+            <select id="calc-tipo" class="mt-1 border border-line bg-ink px-3 py-2 font-mono text-sm text-white">
+              <option value="oficial">Oficial</option><option value="blue">Blue</option><option value="bolsa">MEP</option><option value="contadoconliqui">Contado con liqui</option></select></label>
+        </div>
+        <p class="mt-3 text-[11px] leading-5 text-muted">Cálculo de referencia con precios de venta; no incluye comisiones, impuestos ni diferencias entre casas de cambio. Pesos: DolarAPI, en vivo. Otras monedas: cierre diario del Banco Central Europeo.</p>
+      </section>
       <section class="mt-3 border border-line bg-panel p-4 sm:p-5" aria-label="Otros países">
         <p class="font-mono text-[10px] uppercase tracking-wider text-signal">Otros países · monedas frente al dólar</p>
         <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" id="otras-monedas">
