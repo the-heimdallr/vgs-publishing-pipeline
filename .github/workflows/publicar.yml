@@ -34,6 +34,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      # Datos públicos del panel de indicadores. Si una fuente falla se conserva el último dato
+      # guardado en datos/indicadores.json (versionado), así la página nunca desaparece.
+      - run: python indicadores.py
+        continue-on-error: true
       - run: python blog.py construir
         env:
           SITIO_URL: ${{ vars.SITIO_URL }}

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import os
 import re
 import shutil
@@ -293,7 +294,7 @@ CABECERA = """<!doctype html>
   </head>
   <body class="min-h-screen bg-ink font-sans text-slate-100 antialiased">
     <header class="border-b border-line/80 bg-ink/90">
-      <nav aria-label="Navegación principal" class="mx-auto flex h-[72px] max-w-4xl items-center justify-between px-5 sm:px-8">
+      <nav aria-label="Navegación principal" class="mx-auto flex h-[72px] {ancho} items-center justify-between px-5 sm:px-8">
         <a href="{raiz}" class="group flex items-center gap-3" aria-label="Velazquez Global Strategy, inicio">
           <span class="grid h-9 w-9 place-items-center border border-signal/40 font-mono text-sm font-semibold text-signal transition-colors group-hover:bg-signal group-hover:text-ink" aria-hidden="true">V.</span>
           <span class="leading-tight">
@@ -303,16 +304,18 @@ CABECERA = """<!doctype html>
         </a>
         <div class="flex items-center gap-5">
           <a class="font-mono text-[10px] uppercase tracking-wider text-muted transition hover:text-signal" href="{raiz}blog/">Publicaciones</a>
+          <a class="font-mono text-[10px] uppercase tracking-wider text-signal transition hover:text-white" href="{raiz}mercados/">Mercados</a>
+          <a class="font-mono text-[10px] uppercase tracking-wider text-muted transition hover:text-signal" href="{raiz}indicadores/">Indicadores</a>
           <a class="font-mono text-[10px] uppercase tracking-wider text-muted transition hover:text-signal" href="{raiz}#briefings">Boletín</a>
         </div>
       </nav>
     </header>
-    <main class="mx-auto max-w-4xl px-5 py-14 sm:px-8 sm:py-20">
+    <main class="mx-auto {ancho} px-5 {relleno} sm:px-8">
 """
 
 PIE = """    </main>
     <footer class="border-t border-line">
-      <div class="mx-auto flex max-w-4xl flex-col gap-4 px-5 py-7 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+      <div class="mx-auto flex {ancho} flex-col gap-4 px-5 py-7 sm:flex-row sm:items-center sm:justify-between sm:px-8">
         <p class="font-mono text-[9px] uppercase tracking-[0.16em] text-muted">© {anio} Velazquez Global Strategy</p>
         <a class="font-mono text-[9px] uppercase tracking-[0.16em] text-slate-500 hover:text-signal" href="{raiz}feed.xml">RSS</a>
       </div>
@@ -322,13 +325,14 @@ PIE = """    </main>
 """
 
 
-def pagina(titulo: str, descripcion: str, url: str, cuerpo: str, raiz: str, tipo: str = "website") -> str:
+def pagina(titulo: str, descripcion: str, url: str, cuerpo: str, raiz: str, tipo: str = "website",
+           ancho: str = "max-w-4xl", relleno: str = "py-14 sm:py-20") -> str:
     e = html.escape
     return (
-        CABECERA.format(titulo=e(titulo), descripcion=e(descripcion), raiz=raiz,
+        CABECERA.format(titulo=e(titulo), descripcion=e(descripcion), raiz=raiz, ancho=ancho, relleno=relleno,
                         meta=meta_compartir(titulo, descripcion, url, tipo))
         + cuerpo
-        + PIE.format(anio=date.today().year, raiz=raiz)
+        + PIE.format(anio=date.today().year, raiz=raiz, ancho=ancho)
     )
 
 
@@ -470,9 +474,11 @@ def xml_feed(pubs: list[Publicacion]) -> str:
 """
 
 
-def xml_sitemap(pubs: list[Publicacion], edicion: date) -> str:
+def xml_sitemap(pubs: list[Publicacion], edicion: date, con_indicadores: bool = False) -> str:
     ultima = max([edicion] + [p.fecha for p in pubs])
     urls = [(f"{SITIO_URL}/", ultima), (f"{SITIO_URL}/blog/", ultima)]
+    if con_indicadores:
+        urls += [(f"{SITIO_URL}/mercados/", date.today()), (f"{SITIO_URL}/indicadores/", date.today())]
     for clave in AREAS:
         del_area = [p.fecha for p in pubs if p.area == clave]
         if del_area:
@@ -487,6 +493,33 @@ def xml_sitemap(pubs: list[Publicacion], edicion: date) -> str:
 
 
 # ------------------------------------------------------------------ comandos
+
+def armar_indicadores() -> bool:
+    """Arma /mercados/ y /indicadores/ si hay datos bajados (python3 indicadores.py)."""
+    import indicadores
+    if not indicadores.ARCHIVO.exists():
+        print("Aviso: no hay datos/indicadores.json; se omiten las páginas de mercados e indicadores.")
+        return False
+    try:
+        datos = json.loads(indicadores.ARCHIVO.read_text(encoding="utf-8"))
+        cuerpo_mercados, cuerpo_indicadores = indicadores.html_paginas(datos)
+    except (KeyError, ValueError, IndexError) as exc:
+        print(f"Aviso: datos de indicadores incompletos ({exc!r}); se omiten las páginas.")
+        return False
+    paginas = {
+        "mercados": (f"Mercados en vivo — {NOMBRE}",
+                     "Dólar, riesgo país, acciones, CEDEARs y cripto en vivo, con datos públicos.", cuerpo_mercados),
+        "indicadores": (f"Indicadores y proyecciones — {NOMBRE}",
+                        "Brecha cambiaria, tasas, inflación, riesgo país, reservas y vulnerabilidades, con datos públicos.",
+                        cuerpo_indicadores),
+    }
+    for carpeta, (titulo, descripcion, cuerpo) in paginas.items():
+        (SALIDA / carpeta).mkdir()
+        (SALIDA / carpeta / "index.html").write_text(
+            pagina(titulo, descripcion, f"{SITIO_URL}/{carpeta}/", cuerpo, "../",
+                   ancho="max-w-6xl", relleno="py-6 sm:py-8"), encoding="utf-8")
+    return True
+
 
 def construir(_args) -> None:
     pubs = cargar_publicaciones()
@@ -523,8 +556,9 @@ def construir(_args) -> None:
         shutil.copytree(IMAGENES, SALIDA / "imagenes")
     if MARCA.exists():
         shutil.copytree(MARCA, SALIDA / "marca", ignore=shutil.ignore_patterns("fuentes"))
+    hay_indicadores = armar_indicadores()
     (SALIDA / "feed.xml").write_text(xml_feed(pubs), encoding="utf-8")
-    (SALIDA / "sitemap.xml").write_text(xml_sitemap(pubs, edicion), encoding="utf-8")
+    (SALIDA / "sitemap.xml").write_text(xml_sitemap(pubs, edicion, hay_indicadores), encoding="utf-8")
     (SALIDA / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITIO_URL}/sitemap.xml\n",
                                        encoding="utf-8")
     (SALIDA / ".nojekyll").write_text("", encoding="utf-8")
@@ -627,7 +661,7 @@ def resumen(args) -> None:
 
 # Lo que va al repo público de portfolio. Nunca AGENTS.md, TASKS.md, PLAN.md,
 # linkedin/ ni borradores: el resto del repo es privado.
-ARCHIVOS_PORTFOLIO = ["blog.py", "portada.html", "portada.md", "requirements.txt",
+ARCHIVOS_PORTFOLIO = ["blog.py", "indicadores.py", "portada.html", "portada.md", "requirements.txt",
                       ".github/workflows/publicar.yml", ".github/subir.sh"]
 
 

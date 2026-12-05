@@ -100,6 +100,7 @@
           <a class="text-xs text-muted transition hover:text-white" href="#ciberdefensa">Ciberdefensa</a>
           <a class="text-xs text-muted transition hover:text-white" href="#finanzas">Análisis Financiero</a>
           <a class="text-xs text-muted transition hover:text-white" href="blog/">Publicaciones</a>
+          <a class="flex items-center gap-1.5 text-xs text-signal transition hover:text-white" href="mercados/"><span class="h-1.5 w-1.5 rounded-full bg-signal" aria-hidden="true"></span>Mercados en vivo</a>
         </div>
 
         <a
@@ -129,6 +130,8 @@
           <a class="text-sm text-slate-300" href="#geopolitica">Geopolítica Global</a>
           <a class="text-sm text-slate-300" href="#ciberdefensa">Ciberdefensa</a>
           <a class="text-sm text-slate-300" href="#finanzas">Análisis Financiero</a>
+          <a class="text-sm text-signal" href="mercados/">Mercados en vivo</a>
+          <a class="text-sm text-slate-300" href="indicadores/">Indicadores</a>
           <a class="text-sm text-slate-300" href="blog/">Publicaciones</a>
           <a class="text-sm text-signal" href="#briefings">Acceso a briefings <span aria-hidden="true">↗</span></a>
         </div>
@@ -184,6 +187,27 @@
               <p class="mt-2 text-sm text-slate-200">Basado en evidencia</p>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="mercados-hoy" class="border-t border-line bg-ink" aria-label="Mercados hoy">
+        <div class="mx-auto max-w-7xl px-5 py-6 sm:px-8">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-signal">
+              <span class="h-1.5 w-1.5 rounded-full bg-signal" aria-hidden="true"></span>Mercados hoy · en vivo
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <a href="mercados/" class="border border-signal/40 px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-signal transition hover:bg-signal hover:text-ink">Abrir el tablero completo →</a>
+              <a href="indicadores/" class="border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-slate-300 transition hover:border-signal/50 hover:text-signal">Indicadores y proyecciones</a>
+            </div>
+          </div>
+          <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <a href="mercados/" class="border border-line bg-panel p-3 transition hover:border-signal/40" data-tile="blue"><p class="font-mono text-[10px] uppercase tracking-wider text-muted">Dólar blue</p><p class="mt-1 font-mono text-xl text-white" data-t-valor>—</p><p class="mt-1 font-mono text-[11px] text-muted" data-t-sub>&nbsp;</p></a>
+            <a href="mercados/" class="border border-line bg-panel p-3 transition hover:border-signal/40" data-tile="riesgo"><p class="font-mono text-[10px] uppercase tracking-wider text-muted">Riesgo país</p><p class="mt-1 font-mono text-xl text-white" data-t-valor>—</p><p class="mt-1 font-mono text-[11px] text-muted" data-t-sub>&nbsp;</p></a>
+            <a href="mercados/" class="border border-line bg-panel p-3 transition hover:border-signal/40" data-tile="btc"><p class="font-mono text-[10px] uppercase tracking-wider text-muted">Bitcoin (USD)</p><p class="mt-1 font-mono text-xl text-white" data-t-valor>—</p><p class="mt-1 font-mono text-[11px] text-muted" data-t-sub>&nbsp;</p></a>
+            <a href="mercados/" class="border border-line bg-panel p-3 transition hover:border-signal/40" data-tile="brecha"><p class="font-mono text-[10px] uppercase tracking-wider text-muted">Brecha blue / oficial</p><p class="mt-1 font-mono text-xl text-white" data-t-valor>—</p><p class="mt-1 font-mono text-[11px] text-muted" data-t-sub>&nbsp;</p></a>
+          </div>
+          <p class="mt-3 text-[11px] leading-5 text-muted">Información con fines informativos; no es recomendación de inversión. Las proyecciones, cuando se publican, van con sus límites explicados.</p>
         </div>
       </section>
 
@@ -391,6 +415,39 @@
       document.querySelectorAll("[data-asunto]").forEach((enlace) => {
         enlace.href = "mailto:" + correo + "?subject=" + encodeURIComponent(enlace.dataset.asunto);
       });
+
+
+      // Franja "Mercados hoy": datos públicos consultados desde el navegador.
+      (function () {
+        const num = (n, d) => n.toLocaleString("es-AR", { maximumFractionDigits: d });
+        const tile = (nombre) => document.querySelector('[data-tile="' + nombre + '"]');
+        const poner = (nombre, valor, sub, color) => {
+          const el = tile(nombre);
+          if (!el) return;
+          el.querySelector("[data-t-valor]").textContent = valor;
+          const s = el.querySelector("[data-t-sub]");
+          s.textContent = sub;
+          s.style.color = color || "";
+        };
+        const color = (v) => (v > 0 ? "#b8e986" : v < 0 ? "#f2837a" : "");
+        function dolar() {
+          fetch("https://dolarapi.com/v1/dolares").then((r) => r.json()).then((filas) => {
+            const por = {};
+            filas.forEach((f) => { por[f.casa] = f; });
+            if (por.blue) poner("blue", "$" + num(por.blue.venta, 0), "venta");
+            if (por.blue && por.oficial) poner("brecha", num((por.blue.venta / por.oficial.venta - 1) * 100, 1) + " %", "oficial $" + num(por.oficial.venta, 0));
+          }).catch(() => {});
+          fetch("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo").then((r) => r.json()).then((d) => {
+            if (typeof d.valor === "number") poner("riesgo", num(d.valor, 0) + " pb", "último dato");
+          }).catch(() => {});
+          fetch("https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT").then((r) => r.json()).then((d) => {
+            const c = parseFloat(d.priceChangePercent);
+            poner("btc", "$" + num(parseFloat(d.lastPrice), 0), (c > 0 ? "+" : "") + num(c, 1) + " % en 24 h", color(c));
+          }).catch(() => {});
+        }
+        dolar();
+        setInterval(dolar, 60000);
+      })();
 
       const menuToggle = document.getElementById("menu-toggle");
       const mobileMenu = document.getElementById("mobile-menu");
